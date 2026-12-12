@@ -335,8 +335,12 @@ inline std::string certificate_upn(X509 *c)
         if (n->type != GEN_OTHERNAME || objtext(n->d.otherName->type_id) != UPN_OID) continue;
         const ASN1_TYPE *v = n->d.otherName->value;
         need(v->type == V_ASN1_UTF8STRING, "UPN must be UTF8String");
-        upn.assign(reinterpret_cast<const char *>(ASN1_STRING_get0_data(v->value.utf8string)),
-                   static_cast<size_t>(ASN1_STRING_length(v->value.utf8string)));
+        const auto *data = ASN1_STRING_get0_data(v->value.utf8string);
+        const int length = ASN1_STRING_length(v->value.utf8string);
+        need(length > 0 && !std::memchr(data, 0, length) &&
+                 ASN1_mbstring_copy(nullptr, data, length, MBSTRING_UTF8, B_ASN1_UTF8STRING) > 0,
+             "certificate UPN must contain valid, nonempty UTF-8 text without NUL characters");
+        upn.assign(reinterpret_cast<const char *>(data), static_cast<size_t>(length));
         ++count;
     }
     need(count == 1, "certificate must contain exactly one UPN otherName");

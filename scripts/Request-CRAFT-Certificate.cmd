@@ -266,7 +266,9 @@ namespace Craft
                 DerNode text = ReadDer(san, ref inner, value.End);
                 if (text.Tag != 0x0c || inner != value.End)
                     throw new InvalidOperationException("Certificate UPN must be UTF8String.");
-                new UTF8Encoding(false, true).GetString(san, text.Start, text.End - text.Start);
+                string upn = new UTF8Encoding(false, true).GetString(san, text.Start, text.End - text.Start);
+                if (upn.Length == 0 || upn.IndexOf('\0') >= 0)
+                    throw new InvalidOperationException("Certificate UPN must be nonempty and contain no NUL.");
                 ++count;
             }
             if (count != 1) throw new InvalidOperationException("Certificate needs exactly one UPN otherName.");

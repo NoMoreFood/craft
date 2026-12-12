@@ -2278,6 +2278,13 @@ static void user_identity_tests(const Config &cfg, const Mapping &map, EVP_PKEY 
              reject([](X509 *c) { remove_ext(c, "2.5.29.15"); });
              reject([](X509 *c) { remove_ext(c, "2.5.29.37"); });
              reject([](X509 *c) { remove_ext(c, "2.5.29.17"); });
+             for (const auto &upn : {std::string{}, std::string("a\0b", 3), std::string("\xc0\xaf")})
+                 reject(
+                     [&](X509 *c)
+                     {
+                         remove_ext(c, SAN_OID);
+                         add_ext(c, upn_extension(upn));
+                     });
              reject(
                  [](X509 *c)
                  {
