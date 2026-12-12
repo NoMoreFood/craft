@@ -56,6 +56,8 @@ inline bool plain_url(std::string_view url, std::string_view scheme)
     return uri->server && *uri->server && uri->port <= UINT16_MAX;
 }
 
+inline std::string common_name(const Config &cfg, std::string_view user, std::string_view upn);
+
 // Validate the whole enabled policy before acquisition; a worker may select only a listed mode.
 inline Config parse_config(std::string_view text, std::optional<CertificateSource> selected = {})
 {
@@ -160,7 +162,6 @@ inline Config parse_config(std::string_view text, std::optional<CertificateSourc
         R"(^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$)");
     static const std::regex realm_re(
         R"(^[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)*$)");
-    static const std::regex oid_re(R"(^[0-2](?:\.(?:0|[1-9][0-9]*))+$)");
     need(c.domain.size() < 254 && c.realm.size() < 254, "domain value too long");
     need(std::regex_match(c.domain, domain_re), "domain must be lowercase DNS syntax");
     need(std::regex_match(c.realm, realm_re), "realm must be uppercase DNS syntax");
@@ -189,6 +190,9 @@ inline Config parse_config(std::string_view text, std::optional<CertificateSourc
     }
     if (enrollment)
     {
+        // Only OIDs rooted at 2 can have a second arc greater than 39.
+        static const std::regex oid_re(
+            R"(^(?:[01]\.[1-3]?[0-9]|2\.(?:0|[1-9][0-9]*))(?:\.(?:0|[1-9][0-9]*))*$)");
         need(!c.netbios.empty() && c.netbios.size() <= 15 &&
                  c.netbios.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == c.netbios.npos,
              "invalid NetBIOS domain");
@@ -202,8 +206,14 @@ inline Config parse_config(std::string_view text, std::optional<CertificateSourc
     if (key_trust)
         need(plain_url(c.kt_dc_url, "ldap://"),
              "kt_dc_url must be an ldap:// URL naming the writable domain controller");
-    if (enrollment || key_trust) need(plain_url(c.gc_url, "ldap://"), "gc_url must be an ldap:// URL");
     need(c.certificate_cn.size() <= 256, "certificate CN pattern is too long");
+    if (enrollment || key_trust)
+    {
+        need(plain_url(c.gc_url, "ldap://"), "gc_url must be an ldap:// URL");
+
+        // Check the pattern with minimum-length values before mode selection, then check the real expansion.
+        (void)common_name(c, "x", "x");
+    }
     need(c.renew == 0 || c.renew > c.tgt, "renew_seconds must be 0 or exceed tgt_seconds");
     need(c.tgt >= 60 && c.cert_remaining >= 60 && c.cert_total >= c.cert_remaining && c.interval >= 30,
          "invalid lifetime/rate limits");

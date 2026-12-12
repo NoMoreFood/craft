@@ -396,6 +396,10 @@ static void helper_tests()
                  need(parse_config(text, mode).source == mode, "enabled mode could not be selected");
              rejects([&] { parse_config(valid, CertificateSource::Home); });
              rejects([&] { parse_config(text.substr(0, text.find("kt_dc_url="))); });
+             rejects([&] { parse_config(text + "certificate_cn={uid}\n", CertificateSource::Home); });
+             auto invalid_oid = text;
+             invalid_oid.replace(invalid_oid.find("1.3.6"), 5, "1.40.6");
+             rejects([&] { parse_config(invalid_oid, CertificateSource::Home); });
              for (const auto mode : {"home home", "home unknown", "home,enrollment", ""})
              {
                  auto bad = valid;
