@@ -141,16 +141,16 @@ inline ByteView bioview(BIO *b)
     return {reinterpret_cast<const unsigned char *>(p), static_cast<size_t>(n)};
 }
 
-// Never prompt for a private-key passphrase in an unattended Kerberos operation.
+// Reject passphrase requests for either PEM file. A zero length supplies an empty password.
 inline int no_pem_password(char *, int, int, void *)
 {
-    return 0;
+    return -1;
 }
 
 inline Cert read_cert(ByteView pem)
 {
     const Bio bio = membio(pem);
-    return Cert(PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr));
+    return Cert(PEM_read_bio_X509(bio.get(), nullptr, no_pem_password, nullptr));
 }
 
 inline Key read_key(ByteView pem)

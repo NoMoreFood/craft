@@ -2224,18 +2224,21 @@ static void user_identity_tests(const Config &cfg, const Mapping &map, EVP_PKEY 
              need(ftruncate(file.get(), 0) == 0, "truncate key fixture");
              write_all(file.get(), byte_view("INVALID PRIVATE KEY"));
              rejects([&] { load_user_identity(user_identity_files(caller)); });
-             Bio encrypted(BIO_new(BIO_s_mem()));
              unsigned char passphrase[] = "OFFLINE TEST ONLY";
-             sslneed(encrypted && PEM_write_bio_PrivateKey(encrypted.get(),
-                                                           key,
-                                                           EVP_aes_256_cbc(),
-                                                           passphrase,
-                                                           sizeof(passphrase) - 1,
-                                                           nullptr,
-                                                           nullptr) == 1,
-                     "encrypted PEM fixture");
-             write("user.key", encrypted);
-             rejects([&] { load_user_identity(user_identity_files(caller)); });
+             for (const int length : {0, static_cast<int>(sizeof(passphrase) - 1)})
+             {
+                 Bio encrypted(BIO_new(BIO_s_mem()));
+                 sslneed(encrypted && PEM_write_bio_PrivateKey(encrypted.get(),
+                                                               key,
+                                                               EVP_aes_256_cbc(),
+                                                               passphrase,
+                                                               length,
+                                                               nullptr,
+                                                               nullptr) == 1,
+                         "encrypted PEM fixture");
+                 write("user.key", encrypted);
+                 rejects([&] { load_user_identity(user_identity_files(caller)); });
+             }
          });
     test("home certificate accepts ordinary validity and a smart-card profile without enrollment template",
          [&]
