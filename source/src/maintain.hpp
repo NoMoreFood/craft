@@ -347,13 +347,16 @@ inline void claim_enrollment(int maintenance, uint32_t delay, Result &result)
         next = number<uint64_t>(std::string_view(state).substr(0, space));
         failures = number(std::string_view(state).substr(space + 1), 7);
     }
+
+    // A deadline beyond the longest possible cooldown belongs to a clock that has stepped back.
+    constexpr uint32_t maximum = 3600;
     const auto now = static_cast<uint64_t>(time(nullptr));
-    if (next > now)
+    if (next > now && next - now <= maximum)
     {
         result.retry = static_cast<uint32_t>(std::min(next - now, uint64_t{delay}));
         fail(std::format("fresh enrollment retry is delayed until Unix {}", next));
     }
-    const uint32_t backoff = std::min(3600U, 60U << failures);
+    const uint32_t backoff = std::min(maximum, 60U << failures);
     write_record(maintenance, std::format("{} {}", now + backoff, std::min(failures + 1, 7U)));
     result.retry = std::min(backoff, delay);
 }

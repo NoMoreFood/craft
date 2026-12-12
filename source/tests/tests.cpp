@@ -1927,6 +1927,24 @@ static void maintenance_update_tests()
     const auto log_path = caller.home + "/.maintain-test-log";
     testing::AuditCollector log(log_path);
 
+    test("a clock rollback cannot strand an expired cache in enrollment cooldown",
+         [&]
+         {
+             reset();
+             maintenance_fixture("expired");
+             const Fd mode(openat(home.get(), ".maintain-test-mode", O_WRONLY | O_CREAT | O_TRUNC, 0600));
+             need(mode.get() >= 0, "enable test enrollment");
+             write_all(mode.get(), byte_view("healthy"));
+             {
+                 const Fd lock = cache_lock(home.get(), MAINTAIN_LOCK);
+                 write_record(lock.get(), std::format("{} 7", time(nullptr) + 86400));
+             }
+             Result recovered;
+             update(caller, {}, recovered);
+             need(recovered.success && read(MAINTAIN_LOCK).empty() &&
+                      std::ranges::count(read(".maintain-test-issuance"), '\n') == 1,
+                  "enrollment did not recover and clear the stale cooldown");
+         });
     test("enrollment denial and shared cooldown cannot postpone a due renewal",
          [&]
          {
