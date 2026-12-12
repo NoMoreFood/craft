@@ -274,7 +274,7 @@ inline Cert parse_response(const std::string &body, const EVP_PKEY *expected_key
     return result;
 }
 
-inline size_t receive(void *p, size_t size, size_t nmemb, void *target) noexcept
+inline size_t receive(char *p, size_t size, size_t nmemb, void *target) noexcept
 {
     auto &b = *static_cast<std::string *>(target);
     if (size && nmemb > SIZE_MAX / size) return 0;
@@ -282,7 +282,7 @@ inline size_t receive(void *p, size_t size, size_t nmemb, void *target) noexcept
     if (n > 2 * MAX_BLOB - b.size()) return 0;
     try
     {
-        b.append(static_cast<char *>(p), n);
+        b.append(p, n);
     }
     catch (...)
     {
@@ -296,10 +296,13 @@ inline std::string send_ces(const Config &cfg, const std::string &request)
 {
     const auto trust = path("https-trust.pem"), crls = path("https-crls.pem");
     require_trusted(trust);
-    Owned<CURL, curl_easy_cleanup> c(curl_easy_init());
-    need(c != nullptr, "curl handle");
+
+    // Keep borrowed buffers and headers alive through curl_easy_cleanup.
     std::string response;
     char error[CURL_ERROR_SIZE]{};
+    Owned<curl_slist, curl_slist_free_all> headers;
+    Owned<CURL, curl_easy_cleanup> c(curl_easy_init());
+    need(c != nullptr, "curl handle");
     const auto opt = [&](CURLoption o, auto value)
     {
         need(curl_easy_setopt(c.get(), o, value) == CURLE_OK, "curl option rejected");
@@ -321,7 +324,7 @@ inline std::string send_ces(const Config &cfg, const std::string &request)
     opt(CURLOPT_TIMEOUT, 40L);
     opt(CURLOPT_NOSIGNAL, 1L);
     opt(CURLOPT_HTTP_VERSION, static_cast<long>(CURL_HTTP_VERSION_1_1));
-    opt(CURLOPT_WRITEFUNCTION, receive);
+    opt(CURLOPT_WRITEFUNCTION, static_cast<curl_write_callback>(receive));
     opt(CURLOPT_WRITEDATA, &response);
     opt(CURLOPT_ERRORBUFFER, error);
 
@@ -349,7 +352,6 @@ inline std::string send_ces(const Config &cfg, const std::string &request)
         opt(CURLOPT_SSLCERT, certificate.c_str());
         opt(CURLOPT_SSLKEY, key.c_str());
     }
-    Owned<curl_slist, curl_slist_free_all> headers;
     for (const auto text : {"Content-Type: application/soap+xml; charset=utf-8", "Expect:"})
     {
         auto *appended = curl_slist_append(headers.get(), text);
