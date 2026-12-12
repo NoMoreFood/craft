@@ -103,7 +103,9 @@ foreach ($size in @(2048, 3072, 4096))
 }
 foreach ($case in @(
     @{ ValidityHours = 0 }, @{ ValidityHours = 25 }, @{ KeySize = 1024 }, @{ KeySize = 8192 },
-    @{ TemplateName = "Invalid,Name" }, @{ EnrollmentAgentIdentity = "bad'user" },
+    @{ TemplateName = "Invalid,Name" }, @{ TemplateName = "enrollmentagent" },
+    @{ TemplateName = "SmartcardLogon" }, @{ TemplateName = "KerberosAuthentication" },
+    @{ EnrollmentAgentIdentity = "bad'user" },
     @{ TargetUser = "bad(user)" }, @{ EnrollmentAgentName = 'bad"name' },
     @{ CesUrl = "http://ces.example.com/" }, @{ CesUrl = "/relative" },
     @{ CesUrl = "https://user@ces.example.com/" }, @{ CesUrl = "https://ces.example.com/#fragment" },

@@ -80,7 +80,9 @@
 
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
+    # The agent, source and KDC templates must remain separate from the user template this script updates.
     [ValidatePattern("^[A-Za-z][A-Za-z0-9_-]{0,63}$")]
+    [ValidateScript({ $_ -notin @("EnrollmentAgent", "SmartcardLogon", "KerberosAuthentication") })]
     [string]$TemplateName = "CRAFTUser",
     [string]$TemplateDisplayName = "CRAFT User Authentication",
     [ValidateRange(1, 24)]
