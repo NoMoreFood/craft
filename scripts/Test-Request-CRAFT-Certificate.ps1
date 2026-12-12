@@ -701,6 +701,21 @@ Invoke-CraftCertificateEnrollment $target 'OfflineUserLogon'
     Assert ((Test-Path -LiteralPath $oldPath) -and (Test-Path -LiteralPath $newPath) -and
         ((Read-CraftSnapshot $export) -join ':') -eq $snapshot -and
         @(Get-ChildItem -LiteralPath $export.Path -Directory).Count -eq 0) 'Publication failure did not restore output.'
+    & {
+        # A replacement can disappear between the last rename and verification of the complete export.
+        $repair = ${function:Repair-CraftCertificateTransaction}
+        function Repair-CraftCertificateTransaction($Target)
+        {
+            if (Test-Path -LiteralPath (Join-Path $Target.Path '.craft-certificate.transaction.json'))
+            {
+                [IO.File]::Delete((Join-Path $Target.Path 'user.key'))
+            }
+            & $repair $Target
+        }
+        Reject { Invoke-CraftCertificateEnrollment $export 'OfflineUserLogon' -DeleteAfterExport }
+        Assert ((Test-Path -LiteralPath $oldPath) -and (Test-Path -LiteralPath $newPath) -and
+            ((Read-CraftSnapshot $export) -join ':') -eq $snapshot) 'Rollback triggered Windows store cleanup.'
+    }
     $before = $script:requests
     Invoke-CraftCertificateEnrollment $export 'OfflineUserLogon' | Out-Null
     $pem = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(

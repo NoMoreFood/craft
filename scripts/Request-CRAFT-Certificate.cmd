@@ -612,6 +612,7 @@ function Repair-CraftCertificateTransaction($Target)
     }
     [System.IO.File]::Delete($journalPath)
     Write-Host $(if ($committed) { 'Certificate exports are complete.' } else { 'Restored interrupted export.' })
+    return $committed
 }
 
 function Remove-CraftStoredCertificate([string]$Thumbprint)
@@ -731,7 +732,10 @@ function Publish-CraftCertificateExport($Target, [string]$Template, $Certificate
         }
         else { [System.IO.File]::Move((Join-Path $stage $name), $path) }
     }
-    Repair-CraftCertificateTransaction $Target
+    if (-not (Repair-CraftCertificateTransaction $Target))
+    {
+        throw 'Certificate export was not committed. Windows certificates were retained.'
+    }
     Complete-CraftCertificateCleanup $Target ([pscustomobject]$state)
 }
 
@@ -752,7 +756,7 @@ function Invoke-CraftCertificateEnrollment($Target, [string]$Template,
         $lock = [System.IO.FileStream]::new($lockPath, [System.IO.FileMode]::OpenOrCreate,
             [System.Security.AccessControl.FileSystemRights]('Read,Write'), [System.IO.FileShare]::None,
             4096, [System.IO.FileOptions]::None, $Target.FileAcl)
-        Repair-CraftCertificateTransaction $Target
+        $null = Repair-CraftCertificateTransaction $Target
         $previous = Read-CraftExportState $Target $Template
         if ($previous)
         {
@@ -812,7 +816,7 @@ function Invoke-CraftCertificateEnrollment($Target, [string]$Template,
     {
         if ($null -ne $lock)
         {
-            try { Repair-CraftCertificateTransaction $Target }
+            try { $null = Repair-CraftCertificateTransaction $Target }
             catch { Write-Warning "Export recovery in '$($Target.Path)' needs another retry or administrator review." }
         }
         throw
